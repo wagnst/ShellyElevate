@@ -194,8 +194,8 @@ public class DeviceSensorManager implements SensorEventListener {
     }
 
     private void handleNativeKeyEvent(int keyCode, int action, int repeatCount) {
-        // 87/88 = key_f11/key_f12: the sw terminal inputs; both edges matter and
-        // this path stays alive regardless of which activity holds focus
+        // 87/88 = key_f11/key_f12: rising/falling edge pulses of the sw
+        // terminal; this path stays alive regardless of which activity holds focus
         if (SwInputHandler.isNativeSwInputCode(keyCode)) {
             if (mSwInputHandler != null) mSwInputHandler.onNativeKey(keyCode, action);
             return;
@@ -287,13 +287,15 @@ public class DeviceSensorManager implements SensorEventListener {
     private void handleProximityKeyLine(String line) {
         String normalized = line.toUpperCase(Locale.US);
         boolean isDown = normalized.contains(" DOWN");
-        boolean isUp = normalized.contains(" UP");
 
-        // sw terminal inputs need both edges, unlike the down-only proximity keys
+        // f11/f12 are rising/falling edge pulses of the sw terminal; like the
+        // proximity keys, only the pulse's down line carries the transition
         if (normalized.contains("KEY_F11") || normalized.contains("KEY_F12")) {
-            if (mSwInputHandler != null && (isDown || isUp)) {
-                int code = normalized.contains("KEY_F11") ? SwInputHandler.LINUX_KEY_F11 : SwInputHandler.LINUX_KEY_F12;
-                mSwInputHandler.onNativeKey(code, isDown ? 1 : 0);
+            if (mSwInputHandler != null && isDown) {
+                int code = normalized.contains("KEY_F11")
+                        ? SwInputStateMachine.LINUX_KEY_SW_RISING
+                        : SwInputStateMachine.LINUX_KEY_SW_FALLING;
+                mSwInputHandler.onNativeKey(code, 1);
             }
             return;
         }

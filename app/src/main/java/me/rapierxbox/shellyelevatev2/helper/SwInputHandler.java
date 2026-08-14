@@ -30,19 +30,18 @@ import java.util.concurrent.Executors;
 
 import me.rapierxbox.shellyelevatev2.DeviceModel;
 
-// Single owner of the SW terminal inputs. Takes edges from both delivery
-// paths - the focused activity's KeyEvents (141/142) and the native input
-// monitor (linux 87/88) - funnels them through SwInputStateMachine (which
-// drops the duplicate delivery) and applies the configured input mode.
+// Single owner of the SW terminal input. The hardware reports each contact
+// transition as a short down+up key pulse whose KEYCODE encodes the direction:
+// 141/KEY_F11 = rising edge, 142/KEY_F12 = falling edge of the one SW terminal
+// (verified on the X1i; every supported model declares a single input). Edges
+// arrive via both the focused activity's KeyEvents and the native input
+// monitor; SwInputStateMachine drops the duplicate delivery and applies the
+// configured input mode.
 public class SwInputHandler {
     private static final String TAG = "SwInputHandler";
 
-    // android keycodes the sw terminals arrive as via the activities
-    private static final int KEYCODE_SW_INPUT_0 = 141; // KEYCODE_F11
-    private static final int KEYCODE_SW_INPUT_1 = 142; // KEYCODE_F12
-    // raw linux codes the native monitor reports for the same terminals
-    public static final int LINUX_KEY_F11 = 87;
-    public static final int LINUX_KEY_F12 = 88;
+    // all current hardware has exactly one sw terminal
+    private static final int SW_INPUT_INDEX = 0;
 
     // js interface reports sw inputs as button ids 100+i (pre-existing contract)
     private static final int JS_BUTTON_ID_BASE = 100;
@@ -92,42 +91,32 @@ public class SwInputHandler {
 
     /** Handles sw input keycodes; returns false for anything else so callers can pass those on. */
     public boolean onKeyEvent(KeyEvent event) {
-        int input;
-        switch (event.getKeyCode()) {
-            case KEYCODE_SW_INPUT_0: input = 0; break;
-            case KEYCODE_SW_INPUT_1: input = 1; break;
-            default: return false;
-        }
-        // swallow sw keycodes even when the model declares fewer inputs so they
-        // never leak into the webview
-        if (input >= device.inputs) return true;
-        // key auto repeat resends ACTION_DOWN while held
-        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() > 0) return true;
-        if (event.getAction() == KeyEvent.ACTION_DOWN) {
-            submitEdge(input, true);
-        } else if (event.getAction() == KeyEvent.ACTION_UP) {
-            submitEdge(input, false);
+        Boolean swLevel = SwInputStateMachine.levelForAndroidKey(event.getKeyCode());
+        if (swLevel == null) return false;
+        // the level is coded in the keycode, so only the pulse's ACTION_DOWN
+        // carries a transition; the pulse tail (up) and auto repeats are
+        // swallowed, as is everything on models without an input, so sw
+        // keycodes never leak into the webview
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0
+                && SW_INPUT_INDEX < device.inputs) {
+            submitEdge(SW_INPUT_INDEX, swLevel);
         }
         return true;
     }
 
-    /** Intake for the native input monitor. action: 0=UP, 1=DOWN, 2=REPEAT (ignored). */
+    /** Intake for the native input monitor. action: 0=UP, 1=DOWN, 2=REPEAT. */
     public void onNativeKey(int linuxCode, int action) {
-        int input;
-        if (linuxCode == LINUX_KEY_F11) input = 0;
-        else if (linuxCode == LINUX_KEY_F12) input = 1;
-        else return;
-        if (input >= device.inputs) return;
-        if (action == 1) {
-            submitEdge(input, true);
-        } else if (action == 0) {
-            submitEdge(input, false);
+        Boolean swLevel = SwInputStateMachine.levelForLinuxKey(linuxCode);
+        if (swLevel == null) return;
+        // only the pulse's down event carries the transition (see onKeyEvent)
+        if (action == 1 && SW_INPUT_INDEX < device.inputs) {
+            submitEdge(SW_INPUT_INDEX, swLevel);
         }
     }
 
-    /** True while the sw terminal is a linux key the handler consumes. */
+    /** True while the linux code is a sw terminal edge pulse the handler consumes. */
     public static boolean isNativeSwInputCode(int linuxCode) {
-        return linuxCode == LINUX_KEY_F11 || linuxCode == LINUX_KEY_F12;
+        return SwInputStateMachine.levelForLinuxKey(linuxCode) != null;
     }
 
     /** Logical contact level of input i, null until the first edge after start. */
@@ -143,13 +132,13 @@ public class SwInputHandler {
         return device.inputs;
     }
 
-    private void submitEdge(int input, boolean down) {
+    private void submitEdge(int input, boolean level) {
         // timestamp at ingestion; processing is serialized on the main looper so
         // native-thread and ui-thread deliveries cannot race the state machine
         final long nowMs = SystemClock.elapsedRealtime();
         mainHandler.post(() -> {
-            boolean accepted = stateMachine.onEdge(input, down, nowMs);
-            Log.d(TAG, "sw input " + input + (down ? " down" : " up") + (accepted ? " accepted" : " dropped"));
+            boolean accepted = stateMachine.onEdge(input, level, nowMs);
+            Log.d(TAG, "sw input " + input + (level ? " rise" : " fall") + (accepted ? " accepted" : " dropped"));
         });
     }
 

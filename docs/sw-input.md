@@ -6,6 +6,15 @@ Button/Switch" setting; ShellyElevate does the same, locally on the device —
 no MQTT broker or Home Assistant round-trip involved, and the input keeps
 working while the screensaver or the settings screen is open.
 
+## How the hardware reports the input
+
+The device does not deliver the SW contact as a held key. Each contact
+*transition* arrives as a short (~5 ms) down+up key pulse, and the keycode
+encodes the direction: keycode 141 (`KEY_F11`) = the line went active,
+keycode 142 (`KEY_F12`) = the line went inactive. Verified on a Wall Display
+X1i; every supported model has exactly one SW terminal. ShellyElevate decodes
+those pulses into a contact level and applies the configured mode to it.
+
 ## Modes
 
 Set per input under Settings → "External switch input (SW)", or via the
@@ -30,6 +39,19 @@ Set per input under Settings → "External switch input (SW)", or via the
 - **Detached** is the behavior of previous ShellyElevate versions: events are
   reported, the relay is not touched.
 
+## Which mode for which wiring
+
+- Push-buttons wired in parallel to SW (each press pulls the line active,
+  release lets it go): **Button**. Press toggles, hold duration drives the
+  long-press gesture.
+- Push-buttons reusing an existing multi-way circuit (Wechsel-/Kreuzschaltung),
+  where each press flips the line once and the direction alternates press to
+  press: **Switch — every flip toggles relay**. Every press toggles, regardless
+  of direction.
+- Maintained flip switches: **Switch — every flip toggles** (never a wasted
+  flip when the relay is also controlled from the display or HA) or
+  **Switch — relay follows position** for strict position coupling.
+
 ## Settings keys
 
 | Key | Type | Default | Meaning |
@@ -38,8 +60,8 @@ Set per input under Settings → "External switch input (SW)", or via the
 | `swInputRelayMap0` | int | `0` | relay index driven by the input, `-1` = none |
 | `swInputInvert0` | bool | `false` | invert the contact level (NC wiring) |
 
-On models with a second input the keys are `swInputMode1` and so on. Changes
-apply immediately, no restart needed.
+All current models have exactly one SW input (index 0). Changes apply
+immediately, no restart needed.
 
 ```bash
 # read all settings
@@ -66,6 +88,16 @@ curl "http://<ip>:8080/device/input?num=0"
 `onButtonPressed(100 + input)` fires once per press in detached and button
 mode (on the press edge now, previously on release), and on every edge in the
 two switch modes.
+
+## Relay control and priv-app installs
+
+On newer models (XL/U1/X2i/X1i) the relay is driven through an init script
+(`ctl.start` on `cloud.shelly.<codename>.relayN`), which only works when the
+app runs as a system/priv-app. A plain `adb install` lacks that privilege —
+logcat then shows a harmless `Unable to set property "ctl.start" ... error
+code: 0x20` warning and the app falls back to a direct sysfs write, which
+drives the relay fine. Installing as priv-app (offered on first run, or
+`tools/install-privapp.sh`) removes the warning.
 
 ## Upgrading note
 
