@@ -96,7 +96,7 @@ public class SwInputStateMachineTest {
     public void invertFlipsLogicalLevel() {
         machine.configure(0, SW_INPUT_MODE_SWITCH_FOLLOW, true);
         assertTrue(machine.onEdge(0, true, 0));
-        assertEquals(List.of("level:0:false", "set:0:false"), actions.events);
+        assertEquals(List.of("level:0:false", "set:0:false", "js:0"), actions.events);
         assertEquals(Boolean.FALSE, machine.getLevel(0));
     }
 
