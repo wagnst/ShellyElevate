@@ -38,4 +38,4 @@ echo
 echo "  gh secret set SIGNING_KEY_ALIAS       --body \"$ALIAS\""
 echo "  gh secret set SIGNING_STORE_PASSWORD  --body \"$PASSWORD\""
 echo "  gh secret set SIGNING_KEY_PASSWORD    --body \"$PASSWORD\""
-echo "  gh secret set SIGNING_KEYSTORE_BASE64 --body \"\$(base64 -w0 $KEYSTORE)\""
+echo "  gh secret set SIGNING_KEYSTORE_BASE64 --body \"\$(openssl base64 -A -in $KEYSTORE)\""
