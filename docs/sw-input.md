@@ -45,7 +45,9 @@ apply immediately, no restart needed.
 # read all settings
 curl http://<ip>:8080/settings
 # switch input 0 to switch-edge mode driving relay 0
-curl -X POST http://<ip>:8080/settings -d '{"swInputMode0":2,"swInputRelayMap0":0}'
+# (the json content type is required or the server rejects the body)
+curl -X POST -H "Content-Type: application/json" \
+  http://<ip>:8080/settings -d '{"swInputMode0":2,"swInputRelayMap0":0}'
 # current input state; state is null until the first edge after app start
 curl "http://<ip>:8080/device/input?num=0"
 ```
