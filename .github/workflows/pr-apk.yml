@@ -53,7 +53,11 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+        run: |
+          if [ -z "$SIGNING_KEYSTORE_BASE64" ]; then
+            echo "::warning::No SIGNING_* secrets configured: this artifact gets an ephemeral debug key and cannot update any previously installed build. Run tools/generate-signing-keystore.sh and add the printed secrets."
+          fi
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace
 
       - name: Name APK
         id: apk
