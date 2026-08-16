@@ -46,6 +46,21 @@ after firmware updates.
 Both are in the settings UI next to Lite Mode and on the `/settings` HTTP API.
 Lite mode disables the watchdog like it disables the other kiosk behavior.
 
+## Reaction time and the stock overlay pill
+
+When the stock app is foregrounded and then sits on screen for a few seconds
+before being displaced, its firmware (2.6.0+ on modern devices) arms a floating
+"return to Shelly" overlay pill that stays visible afterwards. There is no
+documented way to disable that overlay, and the stock app cannot be killed
+without root — but it does not arm when it is covered quickly, which is why
+the boot path stays clean.
+
+The watchdog therefore reacts on two triggers: the regular poll, and an
+instant boost whenever the app's own window loses focus (pushed by Android
+within ~100ms of a takeover). With the boost, a takeover is answered in well
+under a second, mirroring the pill-free boot ordering instead of waiting out
+the poll interval.
+
 ## Behavior details
 
 - The check reads the last foreground transition from `UsageStatsManager`

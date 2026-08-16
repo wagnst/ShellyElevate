@@ -38,6 +38,20 @@ public class KioskService extends Service {
 	// for the foreground, so the system settings app is never yanked away
 	private static final String SETTINGS_PACKAGE = "com.android.settings";
 
+	// focus-loss boost: after MainActivity loses its window, poll fast for a
+	// short window instead of waiting out the regular interval. UsageStats can
+	// lag the actual transition by a moment, so a single early check is not
+	// enough; the fast cadence catches the event as soon as it surfaces.
+	private static final long FOCUS_BOOST_DELAY_MS = 300;
+	private static final long FOCUS_BOOST_THROTTLE_MS = 1000;
+	private static final long FOCUS_BOOST_WINDOW_MS = 5000;
+	private static final long FOCUS_BOOST_POLL_MS = 500;
+	// the usage events window keeps reporting the displaced app until our own
+	// resume lands in it; don't fire another relaunch while that settles
+	private static final long RELAUNCH_COOLDOWN_MS = 2000;
+
+	private static volatile KioskService sInstance;
+
 	private Handler watchdogHandler;
 	private Runnable watchdogTask;
 	private Runnable foregroundTask;
@@ -45,6 +59,9 @@ public class KioskService extends Service {
 	private String lastTopPackage;
 	private boolean warnedUsageAccess;
 	private boolean warnedOverlay;
+	private long lastBoostAtMs;
+	private long boostUntilMs;
+	private long lastRelaunchAtMs;
 
 	@Override
 	public void onCreate() {
@@ -56,6 +73,44 @@ public class KioskService extends Service {
 		seedWatchdogDefaults();
 		startWatchdog();
 		startForegroundWatchdog();
+		sInstance = this;
+	}
+
+	/**
+	 * Pulls the next foreground check forward to right now (plus a short
+	 * debounce). Called when MainActivity loses window focus, so a takeover is
+	 * answered within ~0.4s instead of a full poll interval — fast enough that
+	 * the stock app never sits on screen long enough to arm its own
+	 * return-to-shelly overlay (the boot path stays clean for the same reason).
+	 */
+	public static void requestForegroundCheck() {
+		KioskService service = sInstance;
+		if (service != null) {
+			service.boostForegroundCheck();
+		}
+	}
+
+	private void boostForegroundCheck() {
+		Handler handler = watchdogHandler;
+		Runnable task = foregroundTask;
+		if (handler == null || task == null) return;
+		long now = android.os.SystemClock.elapsedRealtime();
+		if (now - lastBoostAtMs < FOCUS_BOOST_THROTTLE_MS) return;
+		lastBoostAtMs = now;
+		boostUntilMs = now + FOCUS_BOOST_WINDOW_MS;
+		Log.d(WATCHDOG_TAG, "Window focus lost, boosting foreground check");
+		// reschedule instead of stacking so the task stays single-scheduled
+		handler.removeCallbacks(task);
+		handler.postDelayed(task, FOCUS_BOOST_DELAY_MS);
+	}
+
+	// fast cadence while a boost window is open, regular interval otherwise
+	private long nextCheckDelayMs() {
+		long interval = pollIntervalMs();
+		if (android.os.SystemClock.elapsedRealtime() < boostUntilMs) {
+			return Math.min(interval, FOCUS_BOOST_POLL_MS);
+		}
+		return interval;
 	}
 
 	// seed the keys so the settings http api lists them before the first ui save
@@ -155,7 +210,7 @@ public class KioskService extends Service {
 				} catch (Exception e) {
 					// never let a hiccup kill the loop on an unattended panel
 					Log.e(WATCHDOG_TAG, "Foreground watchdog tick failed", e);
-					nextDelay = pollIntervalMs();
+					nextDelay = nextCheckDelayMs();
 				}
 				watchdogHandler.postDelayed(this, nextDelay);
 			}
@@ -189,7 +244,7 @@ public class KioskService extends Service {
 		}
 		String current = lastTopPackage;
 		if (current == null || current.equals(getPackageName()) || SETTINGS_PACKAGE.equals(current)) {
-			return pollIntervalMs();
+			return nextCheckDelayMs();
 		}
 
 		// background activity starts are dropped on android 10+ unless the app
@@ -208,13 +263,19 @@ public class KioskService extends Service {
 			Log.i(WATCHDOG_TAG, "Draw-over-apps granted, foreground watchdog active");
 		}
 
+		long now = android.os.SystemClock.elapsedRealtime();
+		if (now - lastRelaunchAtMs < RELAUNCH_COOLDOWN_MS) {
+			return nextCheckDelayMs();
+		}
+		lastRelaunchAtMs = now;
+
 		Log.w(WATCHDOG_TAG, current + " is in the foreground, bringing ShellyElevate back to the front");
 		Intent intent = new Intent(this, MainActivity.class);
 		intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
 		startActivity(intent);
 		// assume success until the next usage event says otherwise
 		lastTopPackage = getPackageName();
-		return pollIntervalMs();
+		return nextCheckDelayMs();
 	}
 
 	private long pollIntervalMs() {
@@ -258,6 +319,9 @@ public class KioskService extends Service {
 
 	@Override
 	public void onDestroy() {
+		if (sInstance == this) {
+			sInstance = null;
+		}
 		// without this a recreated service stacks another watchdog loop
 		if (watchdogHandler != null) {
 			watchdogHandler.removeCallbacksAndMessages(null);
