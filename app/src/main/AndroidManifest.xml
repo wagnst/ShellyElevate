@@ -17,6 +17,13 @@
         android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS"
         tools:ignore="HighSamplingRate" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- correct fgs type for a future targetSdk 34 bump; unused at targetSdk 24 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"
+        tools:targetApi="upside_down_cake" />
+    <!-- appop-gated; granted over adb so the foreground watchdog can see the top app -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
@@ -74,6 +81,8 @@
             </intent-filter>
         </receiver>
 
+        <!-- no foregroundServiceType: none is required at targetSdk 24; a
+             targetSdk 34+ bump must declare specialUse plus the subtype property -->
         <service
             android:name=".KioskService"
             android:enabled="true"

@@ -277,6 +277,10 @@ class SettingsFragment : Fragment() {
         binder = SettingsBinder(mSharedPreferences).apply {
             +SwitchPref(binding.liteMode, SP_LITE_MODE, false)
 
+            +SwitchPref(binding.foregroundWatchdog, SP_FOREGROUND_WATCHDOG_ENABLED, true)
+            visibleWhen(binding.foregroundWatchdog, binding.foregroundWatchdogIntervalLayout)
+            +IntTextPref(binding.foregroundWatchdogInterval, SP_FOREGROUND_WATCHDOG_INTERVAL, 3, min = 1)
+
             +SwitchPref(binding.ignoreSslErrors, SP_IGNORE_SSL_ERRORS, false)
             +SwitchPref(binding.extendedJavascriptInterface, SP_EXTENDED_JAVASCRIPT_INTERFACE, false)
 
