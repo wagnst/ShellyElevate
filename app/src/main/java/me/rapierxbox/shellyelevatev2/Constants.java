@@ -25,6 +25,13 @@ public class Constants {
     public static final int SW_INPUT_MODE_SWITCH_EDGE = 2;
     public static final int SW_INPUT_MODE_SWITCH_FOLLOW = 3;
 
+    //Foreground Watchdog SP Keys
+    // keeps the app on top of the stock launcher on devices where HOME cannot
+    // be won (the stargate splash resolves HOME with priority 1000); inert
+    // until the GET_USAGE_STATS appop is granted over adb
+    public static final String SP_FOREGROUND_WATCHDOG_ENABLED = "foregroundWatchdog";
+    public static final String SP_FOREGROUND_WATCHDOG_INTERVAL = "foregroundWatchdogIntervalSeconds";
+
     //Webserver SP Keys
     public static final String SP_HTTP_SERVER_ENABLED = "httpServer";
     public static final String SP_EXTENDED_JAVASCRIPT_INTERFACE = "extendedJavascriptInterface";

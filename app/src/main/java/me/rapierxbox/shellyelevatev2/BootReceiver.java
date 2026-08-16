@@ -32,6 +32,13 @@ public class BootReceiver extends BroadcastReceiver {
             if (liteMode) {
                 Log.i("BootReceiver", "Lite mode enabled, skipping MainActivity");
             } else {
+                // android 10+ drops activity starts from the background unless the
+                // app can draw over other apps; the kiosk watchdog retries anyway
+                if (!android.provider.Settings.canDrawOverlays(context)) {
+                    Log.w("BootReceiver", "draw-over-apps not granted; the boot-time activity " +
+                            "start may be dropped when another app owns the screen. " +
+                            "Run tools/setup-watchdog.sh to grant it.");
+                }
                 Log.i("BootReceiver", "Starting MainActivity");
                 Intent activityIntent = new Intent(context, MainActivity.class);
                 activityIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

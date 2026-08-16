@@ -10,6 +10,9 @@
     <string name="http_server_status_default">Status:</string>
     <string name="start">START</string>
     <string name="lite_mode">Lite Mode</string>
+    <string name="foreground_watchdog">Foreground watchdog (keep app on top)</string>
+    <string name="foreground_watchdog_interval">Check interval (seconds)</string>
+    <string name="foreground_watchdog_hint">Brings the app back to the front when another app covers it, e.g. the stock launcher after boot. Needs usage access and draw-over-apps granted via adb (tools/setup-watchdog.sh); stays inactive without them.</string>
     <string name="screen_saver_delay">Delay</string>
     <string name="screen_saver_delay_hint">45</string>
     <string name="screenSaverTypeText">Type</string>

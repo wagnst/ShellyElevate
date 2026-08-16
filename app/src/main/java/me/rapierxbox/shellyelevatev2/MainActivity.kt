@@ -832,6 +832,14 @@ class MainActivity : ComponentActivity() {
         return handled || super.dispatchKeyEvent(event)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // losing the window is pushed here within ~100ms of another app taking
+        // the screen; boost the kiosk watchdog so the takeover is answered
+        // before the stock app can arm its return-to-shelly overlay
+        if (!hasFocus) KioskService.requestForegroundCheck()
+    }
+
     private fun onKeyEventInternal(keyCode: Int, event: android.view.KeyEvent): Boolean {
         if (BuildConfig.DEBUG) Log.d("MainActivity", "Key pressed: $keyCode - Event: $event")
         // key auto repeat resends ACTION_DOWN while held which would reset the
